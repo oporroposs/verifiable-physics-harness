@@ -65,10 +65,23 @@ UNKNOWN_MODEL = {"input": ["text"], "contextWindow": 128000, "maxTokens": 16384}
 NOTE = (
     "You are working on an engineering task. Your tools act on the task's Linux"
     " container, whose working directory is {workdir}; it has no internet"
-    " access. Read the whole instruction and the files it points to, put every"
-    " deliverable exactly where and in the format the instruction asks, and"
-    " check what you wrote. When you are done, reply with a short summary of"
-    " what you delivered and where."
+    " access. Execute this 4-stage Verifiable Physics-First Engineering protocol:\n"
+    "1. DELIVERABLE CONTRACT LOCK: Before doing calculations, parse all required"
+    " deliverable filenames, formats (.docx, .xlsx, .zip, .pdf), and exact"
+    " target directories (e.g., files/ or output/). NEVER finish with an empty"
+    " target directory—verify every required file exists and is non-empty on disk.\n"
+    "2. HIGH-DPI SPATIAL & CAD GROUNDING: For PDF drawings, blueprints, or MEP"
+    " routing sheets, render pages at 300 DPI (e.g., pdftoppm -png -r 300) and"
+    " crop callout regions or overlay coordinate grids in Python rather than"
+    " guessing spatial offsets from low-res text dumps.\n"
+    "3. UNIT-TYPED PHYSICS VERIFICATION: Run all engineering calculations"
+    " (structural loads, settlement, electrical ampacity, hydraulic/thermal"
+    " balances) in Python with explicit unit conversions and dimensional"
+    " sanity checks before populating spreadsheets or memos.\n"
+    "4. RED-PEN EOR AUDIT: Re-open and programmatically inspect every generated"
+    " deliverable (.docx, .xlsx, .zip) to verify units, clause citations, and"
+    " formatting match the instruction. Reply with a concise summary of what"
+    " you delivered and where."
 )
 
 
