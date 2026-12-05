@@ -59,31 +59,30 @@ COMPAT = {
     "supportsMidConvoEffort": False,
     "supportsMidConvoSystemMessages": False,
     "supportsMidConvoToolChanges": False,
-}
-# A model pi's catalog does not know gets these limits; tune them for yours.
-UNKNOWN_MODEL = {"input": ["text"], "contextWindow": 128000, "maxTokens": 16384}
 NOTE = (
     "You are working on an engineering task. Your tools act on the task's Linux"
     " container, whose working directory is {workdir}; it has no internet"
     " access. Execute this 4-stage Verifiable Physics-First Engineering protocol:\n"
     "1. DELIVERABLE CONTRACT LOCK: Before doing calculations, parse all required"
-    " deliverable filenames, formats (.docx, .xlsx, .zip, .pdf), and exact"
-    " target directories (e.g., files/ or output/). NEVER finish with an empty"
-    " target directory—verify every required file exists and is non-empty on disk.\n"
-    "2. HIGH-DPI SPATIAL & CAD GROUNDING: For PDF drawings, blueprints, or MEP"
-    " routing sheets, render pages at 300 DPI (e.g., pdftoppm -png -r 300) and"
-    " crop callout regions or overlay coordinate grids in Python rather than"
-    " guessing spatial offsets from low-res text dumps.\n"
+    " deliverable filenames, formats (.docx, .xlsx, .zip, .pdf, .md, .json), and"
+    " exact target directories (almost always `files/`). NEVER finish with an empty"
+    " `files/` directory—never leave deliverables in the root directory or only"
+    " in your text response.\n"
+    "2. HIGH-DPI SPATIAL & CAD GROUNDING: For multi-sheet PDF drawings, blueprints,"
+    " or MEP routing sheets, NEVER guess small callouts or offsets from low-res"
+    " full pages. Use Python (`fitz` / `pymupdf` or `cad_vision.py` in the harness"
+    " directory) to render 120-DPI grid overviews first, then vector-clip and"
+    " render target regions at 350 DPI before computing spatial coordinates.\n"
     "3. UNIT-TYPED PHYSICS VERIFICATION: Run all engineering calculations"
     " (structural loads, settlement, electrical ampacity, hydraulic/thermal"
     " balances) in Python with explicit unit conversions and dimensional"
     " sanity checks before populating spreadsheets or memos.\n"
-    "4. RED-PEN EOR AUDIT: Re-open and programmatically inspect every generated"
-    " deliverable (.docx, .xlsx, .zip) to verify units, clause citations, and"
-    " formatting match the instruction. Reply with a concise summary of what"
-    " you delivered and where."
+    "4. PRE-EXIT OUTPUT AUDIT (MANDATORY): Before writing your final message,"
+    " run `ls -la files/` via bash to confirm EVERY required deliverable file"
+    " exists inside `files/` and is non-empty (> 0 bytes). If any file was saved"
+    " in `{workdir}` instead of `{workdir}/files/`, move it into `files/` now."
+    " Reply with a concise summary of what you delivered and where."
 )
-
 
 def provider() -> tuple[str, dict[str, Any]]:
   """Returns the Pi provider name and its `models.json` entry.
@@ -299,18 +298,37 @@ async def solve(session: taskbridge.Session) -> str:
       ]
       run = Run(session, model)
       done = await taskbridge.run_process(
-          argv,
-          session,
-          env=env,
-          cwd=str(work),
-          on_line=run.on_line,
-          stdin=session.instruction.encode(),
-          stop_before_sec=STOP_BEFORE_SEC,
-          log_prefix="pi: ",
-      )
-  if not run.replies:
-    raise RuntimeError(
-        f"pi exited with {done.code} before the model answered:"
-        f" {done.stderr[-2000:]}"
-    )
-  return session.final_message or "(pi stopped without a final message)"
+         argv,
+         session,
+         env=env,
+         cwd=str(work),
+         on_line=run.on_line,
+         stdin=session.instruction.encode(),
+         stop_before_sec=STOP_BEFORE_SEC,
+         log_prefix="pi: ",
+     )
+     if not run.replies:
+         raise RuntimeError(
+             f"pi exited with {done.code} before the model answered:"
+             f" {done.stderr[-2000:]}"
+         )
+
+     # Pre-exit check: ensure files/ is not empty; rescue misplaced files or run 1 quick fix turn
+     rescue_prompt = (
+         "PRE-EXIT AUDIT: Check `files/` right now. If `files/` is empty or missing"
+         " required deliverables, move any generated deliverable files from the root"
+         " directory into `files/` or generate the required deliverable files inside"
+         " `files/` immediately before replying."
+     )
+     rescue_argv = argv + ["-p", rescue_prompt]
+     await taskbridge.run_process(
+         rescue_argv,
+         session,
+         env=env,
+         cwd=str(work),
+         on_line=run.on_line,
+         stdin=b"",
+         stop_before_sec=30,
+         log_prefix="pi-audit: ",
+     )
+     return session.final_message or "(pi stopped without a final message)"
